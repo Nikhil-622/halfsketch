@@ -2,21 +2,34 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PriceLoader } from "@/components/site/BrushLoader";
 import { useCart } from "@/lib/cart";
 import { SHIPPING_RUPEES } from "@/lib/orders.functions";
-import { INSTAGRAM_URL, MAIL_CLUB, PRODUCTS, formatPrice, getProduct } from "@/lib/products";
+import { INSTAGRAM_URL, MAIL_CLUB, MAIL_CLUB_EDITIONS, PRODUCTS, formatPrice, getProduct, mailClubBySlug } from "@/lib/products";
 import { useCatalog } from "@/lib/studio";
 
+// /mail-club shows this month's edition; /mail-club?edition=<slug> shows an older one.
 export const Route = createFileRoute("/mail-club")({
-  head: () => ({
-    meta: [
-      { title: `November Mail Club — ${MAIL_CLUB.theme} — Halfस्केच` },
-      { name: "description", content: `A one-time parcel of handmade art and stationery from Halfस्केच. ${MAIL_CLUB.message}` },
-      { property: "og:title", content: "The November Mail Club — Halfस्केच" },
-      { property: "og:description", content: `${MAIL_CLUB.theme}. ${MAIL_CLUB.message}` },
-      { property: "og:type", content: "product" },
-    ],
-  }),
+  validateSearch: (search: Record<string, unknown>): { edition?: string } => {
+    const slug = typeof search["edition"] === "string" ? search["edition"] : undefined;
+    return slug && slug !== MAIL_CLUB.slug && mailClubBySlug(slug) ? { edition: slug } : {};
+  },
+  loaderDeps: ({ search }) => ({ edition: search.edition }),
+  loader: ({ deps }) => ({ slug: (mailClubBySlug(deps.edition) ?? MAIL_CLUB).slug }),
+  head: ({ loaderData }) => {
+    const ed = mailClubBySlug(loaderData?.slug) ?? MAIL_CLUB;
+    return {
+      meta: [
+        { title: `${ed.month} Mail Club — ${ed.theme} — Halfस्केच` },
+        { name: "description", content: `A one-time parcel of handmade art and stationery from Halfस्केच. ${ed.message}` },
+        { property: "og:title", content: `The ${ed.month} Mail Club — Halfस्केच` },
+        { property: "og:description", content: `${ed.theme}. ${ed.message}` },
+        { property: "og:image", content: ed.cover },
+        { property: "og:type", content: "product" },
+      ],
+    };
+  },
   component: MailClub,
 });
+
+const COUNT_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 const wrap = "mx-auto max-w-[1400px] px-5 md:px-10";
 
@@ -30,8 +43,11 @@ function MailClub() {
   const { ready } = useCatalog();
   const { items, add, setQty, openDrawer } = useCart();
   const navigate = useNavigate();
-  const base = PRODUCTS.find((p) => p.slug === MAIL_CLUB.slug)!;
-  const p = getProduct(MAIL_CLUB.slug) ?? base;
+  const { edition } = Route.useSearch();
+  const ed = mailClubBySlug(edition) ?? MAIL_CLUB;
+  const base = PRODUCTS.find((p) => p.slug === ed.slug)!;
+  const p = getProduct(ed.slug) ?? base;
+  const count = COUNT_WORDS[ed.includes.length] ?? String(ed.includes.length);
   const open = p.available && p.price > 0;
   const soldOut = p.status === "sold-out";
   // Quantity is the cart line — same as shop cards — so +/− update the bag count immediately.
@@ -51,16 +67,29 @@ function MailClub() {
       <section className="relative isolate overflow-hidden border-b border-foreground/20">
         <div aria-hidden className="absolute inset-0 -z-10 bg-paper" />
         <div className={`${wrap} grid items-center gap-8 py-8 md:grid-cols-2 md:gap-14 md:py-20`}>
-          <img src={MAIL_CLUB.cover} alt="The November Mail Club: a sleepy cat postcard, an ivy bookmark, a November calendar, three art stamps and a letter" width={1200} height={1200}
+          <img key={ed.cover} src={ed.cover} alt={ed.coverAlt} width={1200} height={1200}
             fetchPriority="high" decoding="async" sizes="(max-width: 768px) 90vw, 28rem" className="mx-auto aspect-square w-full max-w-md border border-foreground/30 bg-background object-cover shadow-[0_10px_30px_-18px_rgb(0_0_0/0.45)]" />
           <div>
-            <p className="eyebrow text-muted-foreground">Halfस्केच Mail Club · {MAIL_CLUB.editionLabel}</p>
-            <h1 className="display mt-3">{MAIL_CLUB.theme}</h1>
-            <p className="accent mt-3">“{MAIL_CLUB.message}”</p>
-            <p className="type mt-5 max-w-md">
-              A small parcel of handmade art and stationery — a postcard, a bookmark, a calendar, three art stamps and a letter — sent once,
-              to remind you that quiet days count too.
-            </p>
+            {MAIL_CLUB_EDITIONS.length > 1 ? (
+              <nav aria-label="Mail Club editions" className="mb-5 flex flex-wrap gap-2">
+                {MAIL_CLUB_EDITIONS.map((item) => {
+                  const live = getProduct(item.slug);
+                  const note = !ready || !live ? "" : live.status === "sold-out" ? " · sold out" : !live.available ? " · soon" : "";
+                  const current = item.slug === ed.slug;
+                  return (
+                    <Link key={item.slug} to="/mail-club" search={item.slug === MAIL_CLUB.slug ? {} : { edition: item.slug }}
+                      replace resetScroll={false} aria-current={current ? "page" : undefined}
+                      className={`border px-3 py-1.5 text-[0.62rem] uppercase tracking-[0.12em] transition ${current ? "border-foreground bg-foreground text-background" : "border-foreground/30 hover:border-foreground"}`}>
+                      {item.month}{item.slug === MAIL_CLUB.slug ? " · this month" : ""}{note}
+                    </Link>
+                  );
+                })}
+              </nav>
+            ) : null}
+            <p className="eyebrow text-muted-foreground">Halfस्केच Mail Club · {ed.editionLabel}</p>
+            <h1 className="display mt-3">{ed.theme}</h1>
+            <p className="accent mt-3">“{ed.message}”</p>
+            <p className="type mt-5 max-w-md">{ed.summary}</p>
 
             <div className="mt-6 border-y border-foreground/20 py-5" id="buy">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -69,7 +98,7 @@ function MailClub() {
                 </p>
                 <p className="eyebrow">{!ready ? "" : open ? "Limited edition · pre-order" : soldOut ? "Sold out" : "Coming soon"}</p>
               </div>
-              <p className="mt-1 text-sm text-muted-foreground">One-time purchase for the November edition — you'll never be charged again.</p>
+              <p className="mt-1 text-sm text-muted-foreground">One-time purchase for the {ed.month} edition — you'll never be charged again.</p>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {open ? (
                   <div className="flex items-center border text-sm" role="group" aria-label="Parcels in your cart">
@@ -88,7 +117,7 @@ function MailClub() {
             </div>
 
             <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-              <div><dt className="eyebrow text-muted-foreground">Shipping</dt><dd className="mt-1">Posted within India. {formatPrice(SHIPPING_RUPEES)} shipping per order is added at checkout.{MAIL_CLUB.shipsNote ? ` ${MAIL_CLUB.shipsNote}` : ""}</dd></div>
+              <div><dt className="eyebrow text-muted-foreground">Shipping</dt><dd className="mt-1">Posted within India. {formatPrice(SHIPPING_RUPEES)} shipping per order is added at checkout.{ed.shipsNote ? ` ${ed.shipsNote}` : ""}</dd></div>
               <div><dt className="eyebrow text-muted-foreground">Payment</dt><dd className="mt-1">Pay by UPI after checkout. Your order is confirmed once the studio has checked the payment.</dd></div>
             </dl>
           </div>
@@ -122,10 +151,11 @@ function MailClub() {
           <p className="text-xl uppercase tracking-[0.12em]">Inside</p>
           <h2 className="font-script text-6xl leading-none md:text-8xl">the parcel</h2>
           <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-5 md:gap-6">
-            {MAIL_CLUB.includes.map((item, i) => (
+            {ed.includes.map((item, i) => (
               <li key={item.name} className="min-w-0">
                 {item.image ? (
-                  <img src={item.image} alt={item.name} width={600} height={600} sizes="(max-width: 768px) 45vw, 18vw" loading="lazy" decoding="async" className="aspect-square w-full border border-foreground/15 bg-background object-cover" />
+                  // object-contain: pieces aren't all square (a bookmark is tall, a postcard is wide) — show them whole.
+                  <img src={item.image} alt={item.name} width={600} height={600} sizes="(max-width: 768px) 45vw, 18vw" loading="lazy" decoding="async" className="aspect-square w-full border border-foreground/15 bg-background object-contain p-1" />
                 ) : (
                   <div className="grid aspect-square w-full place-items-center border border-dashed border-foreground/30 bg-background p-3 text-center">
                     <div>
@@ -134,12 +164,13 @@ function MailClub() {
                     </div>
                   </div>
                 )}
-                <h3 className="mt-3 text-sm font-medium leading-tight md:text-base">{item.name}</h3>
+                {item.kind ? <p className="mt-3 text-[0.58rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">{item.kind}</p> : null}
+                <h3 className={`${item.kind ? "mt-1" : "mt-3"} text-sm font-medium leading-tight md:text-base`}>{item.name}</h3>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground md:text-sm">{item.line}</p>
               </li>
             ))}
           </ul>
-          <p className="mt-8 text-sm text-muted-foreground">All five come together as one bundle — they aren't sold separately.</p>
+          <p className="mt-8 text-sm text-muted-foreground">All {count} come together as one bundle — they aren't sold separately.</p>
         </div>
       </section>
 
@@ -147,16 +178,13 @@ function MailClub() {
       <section className={`${wrap} grid items-center gap-8 py-12 md:grid-cols-2 md:gap-14 md:py-20`}>
         <div>
           <p className="eyebrow text-muted-foreground">The letter</p>
-          <h2 className="heading mt-2">A note on doing nothing</h2>
-          <p className="type mt-4 max-w-md">
-            Every parcel carries a letter from us — about the guilt that creeps in on quiet days, about slowing down, and about the comfort
-            hiding in ordinary moments.
-          </p>
+          <h2 className="heading mt-2">{ed.letterTitle}</h2>
+          <p className="type mt-4 max-w-md">{ed.letterIntro}</p>
         </div>
         <figure className="relative mx-auto w-full max-w-md rotate-[-1.5deg] border border-foreground/20 bg-[repeating-linear-gradient(transparent,transparent_2.1rem,color-mix(in_oklab,var(--color-foreground)_10%,transparent)_2.1rem,color-mix(in_oklab,var(--color-foreground)_10%,transparent)_calc(2.1rem+1px))] bg-background px-7 py-8 shadow-[0_10px_30px_-18px_rgb(0_0_0/0.45)]">
           <span aria-hidden className="tape -top-3 left-1/3 rotate-3" />
           <p className="font-hand text-3xl">Dear you,</p>
-          {MAIL_CLUB.letter.slice(0, MAIL_CLUB.letterPreview).map((para) => <p key={para} className="type mt-3 leading-[2.1rem]">{para}</p>)}
+          {ed.letter.slice(0, ed.letterPreview).map((para) => <p key={para} className="type mt-3 leading-[2.1rem]">{para}</p>)}
           <p className="type mt-3 leading-[2.1rem] text-muted-foreground">…the rest of this letter is waiting for you inside the parcel.</p>
           <p className="font-hand mt-4 text-right text-2xl text-pink">— Halfस्केच</p>
         </figure>
@@ -167,10 +195,10 @@ function MailClub() {
         <h2 className="heading">Little questions</h2>
         <div className="mt-6 max-w-2xl divide-y border-y">
           {[
-            ["Is this a subscription?", "No. You're buying the November edition only. Nothing renews and you'll never be charged automatically for a future parcel."],
+            ["Is this a subscription?", `No. You're buying the ${ed.month} edition only. Nothing renews and you'll never be charged automatically for a future parcel.`],
             ["Can I send it as a gift?", "Yes — just enter the address of the person you'd like it to reach at checkout. We'll pack it the same way."],
             ["When is my order confirmed?", "Pre-ordering takes you to checkout and a UPI payment. Once the studio sees your payment arrive, your order moves to Order confirmed in My Orders."],
-            ["Are the stamps real postage?", "No — they're small decorative artworks in the style of stamps, made for journals, letters and walls."],
+            ...(ed.faq ?? []),
           ].map(([q, a]) => (
             <details key={q} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
@@ -186,7 +214,7 @@ function MailClub() {
       {/* MOBILE PURCHASE BAR */}
       <div className="fixed inset-x-0 bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t bg-background/95 px-5 py-3 backdrop-blur-sm md:hidden">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium">November Mail Club</p>
+          <p className="truncate text-sm font-medium">{ed.month} Mail Club</p>
           <p className="text-xs text-muted-foreground tabular-nums">
             {!ready ? <PriceLoader /> : p.price > 0 ? `${formatPrice(p.price)} · one-time` : "Price coming soon"}
           </p>

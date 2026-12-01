@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { formatPrice } from "@/lib/products";
+import { formatPrice, mailClubByEdition } from "@/lib/products";
 import { isMailClub, type Order } from "@/lib/orders.functions";
 
 export const Route = createFileRoute("/order-confirmation")({
@@ -40,7 +40,12 @@ function Confirmation() {
       <h1 className="display mt-4">Order placed</h1>
       <p className="mt-8 eyebrow">Order <span className="text-pink">{order.orderId}</span></p>
       <p className="type mt-4 max-w-lg">We've received this order. Once the studio checks your payment, it will show as Order confirmed.</p>
-      {isMailClub(order) ? <p className="accent mt-3">your November Mail Club parcel is on our desk — we'll post it once it's packed ✉</p> : null}
+      {isMailClub(order) ? (
+        <p className="accent mt-3">
+          your {[...new Set(order.items.flatMap((item) => mailClubByEdition(item.edition)?.month ?? []))].join(" & ")} Mail Club{" "}
+          parcel{order.items.filter((item) => item.edition).length > 1 ? "s are" : " is"} on our desk — we'll post {order.items.filter((item) => item.edition).length > 1 ? "them" : "it"} once packed ✉
+        </p>
+      ) : null}
 
       <div className="mt-8 grid gap-8 border-t pt-8 md:mt-14 md:grid-cols-2 md:gap-12 md:pt-10">
         <section>

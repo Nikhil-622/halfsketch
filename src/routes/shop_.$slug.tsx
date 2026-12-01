@@ -1,12 +1,13 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useCart } from "@/lib/cart";
-import { CATEGORY_LABEL, STATUS_LABEL, formatPrice, getProduct } from "@/lib/products";
+import { CATEGORY_LABEL, MAIL_CLUB, STATUS_LABEL, formatPrice, getProduct } from "@/lib/products";
 import { addReview, listReviews, useCatalog, type Review } from "@/lib/studio";
 
 export const Route = createFileRoute("/shop_/$slug")({
   loader: ({ params }) => {
-    if (getProduct(params.slug)?.edition) throw redirect({ to: "/mail-club" });
+    // Mail Club editions live on /mail-club (an older one opens via ?edition=<slug>).
+    if (getProduct(params.slug)?.edition) throw redirect({ to: "/mail-club", search: params.slug === MAIL_CLUB.slug ? {} : { edition: params.slug } });
     return { slug: params.slug, product: getProduct(params.slug) ?? null };
   },
   head: ({ loaderData }) => {

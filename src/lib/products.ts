@@ -74,19 +74,112 @@ export const spec = (size?: string) => [
   { label: "Finish", value: "Matte, unvarnished" },
 ];
 
-// The Mail Club bundle: ₹299 by default (a price saved in Admin → Products overrides it). Copies are set in
+// Mail Club editions, newest first. The first one is "this month": it's what /mail-club and the homepage show.
+// Older editions stay orderable from the switcher on /mail-club while they have copies.
+// Each bundle is ₹299 by default (a price saved in Admin → Products overrides it). Copies are set per edition in
 // Admin → Stock; until there is at least one copy the page shows "Pre-orders open soon".
-// Artwork: drop photos in public/assets/ and fill in the `image` paths below. Empty = a labelled placeholder.
-export const MAIL_CLUB = {
+// New edition: add an object at the TOP of the list. Photos go in public/assets/ named mc_<month>_<piece>.png
+// (the mc_ prefix keeps them out of the shop), then run `npm run optimize:images` and use the .webp paths.
+// Never reuse an older filename — /assets/ files are cached for a year.
+export interface MailClubEdition {
+  id: string;
+  slug: string;
+  edition: string;
+  month: string;
+  editionLabel: string;
+  price: number;
+  createdAt: string;
+  theme: string;
+  message: string;
+  /** Hero paragraph on /mail-club. */
+  summary: string;
+  /** Short list for the product details, e.g. "Postcard, bookmark, a letter". */
+  insideLine: string;
+  cover: string;
+  coverAlt: string;
+  /** Optional text shown under shipping, e.g. "Posted in the first week of December". */
+  shipsNote: string;
+  includes: { name: string; kind?: string; line: string; image: string }[];
+  letterTitle: string;
+  letterIntro: string;
+  /** The page shows only the first `letterPreview` paragraphs and keeps the rest for the parcel. */
+  letterPreview: number;
+  /** The letter as printed (after "Dear you,"), one paragraph per entry. */
+  letter: string[];
+  /** Extra questions for this edition only. */
+  faq?: [question: string, answer: string][];
+}
+
+const DECEMBER_2026: MailClubEdition = {
+  id: "mc-2026-12",
+  slug: "december-mail-club",
+  edition: "mail-club-2026-12",
+  month: "December",
+  editionLabel: "December edition",
+  price: 299,
+  createdAt: "2026-12-01",
+  theme: "All Roads Lead Home",
+  message: "Some journeys are about finding your way out. Some are about finding your way back home.",
+  summary:
+    "This December, we're celebrating the people who made this year feel a little more special — the ones who stayed, and the ones we always find our way back to. A little piece of art, a little reminder, and a whole lot of love in one envelope. And this one's not just for you: send it to someone who's been your person this year.",
+  insideLine: "2 small art prints, a postcard, a bookmark, a letter",
+  cover: "/assets/mail_club_december_cover_v2.webp",
+  coverAlt: "The December Mail Club: a penguin art print, a paw-prints art print, a snow-angels postcard, a snowman-family bookmark and a letter",
+  shipsNote: "",
+  includes: [
+    { name: "A Little Way Back", kind: "Small art print", line: "Two tiny paw prints finding each other in the snow — for the little steps that always lead us home.", image: "/assets/mc_dec_paw_prints.webp" },
+    { name: "Where the Heart Returns", kind: "Small art print", line: "Our take on the viral penguin — except ours turns away from the mountains, because home is where his people are.", image: "/assets/mc_dec_penguin.webp" },
+    { name: "A Song Called Us", kind: "Postcard", line: "Inspired by Perfect — two people making snow angels in their own little world.", image: "/assets/mc_dec_song_postcard.webp" },
+    { name: "A Little More Together", kind: "Bookmark", line: "A snowman family on an ordinary afternoon — keep your place, and keep your people close.", image: "/assets/mc_dec_together_bookmark.webp" },
+    { name: "Just for You", kind: "Personal letter", line: "A letter from us, about the good old days we're living without realising it.", image: "/assets/mc_dec_letter.webp" },
+  ],
+  letterTitle: "A note on the good old days",
+  letterIntro:
+    "Every parcel carries a letter from us — about the ordinary moments we don't realise we'll miss, and the people we always find our way back to.",
+  letterPreview: 4,
+  letter: [
+    "Have you ever wondered if we're living some of our favourite days without even realising it?",
+    "December has a way of making us look back. Another year is almost over, and suddenly we find ourselves thinking about all the places we've been, the things we've done, and the little moments that passed by before we could hold on to them.",
+    "There's a line I once came across that says, “I wish there was a way to know you're in the good old days before you've actually left them.”",
+    "I think about that quite often.",
+    "Because perhaps the days we'll miss the most someday aren't the extraordinary ones. Maybe they're the ordinary afternoons spent with family, familiar voices around the dinner table, silly conversations, or simply having someone beside us while doing absolutely nothing.",
+    "We rarely realise that these little moments might one day become the memories we look back on with the biggest smiles. And perhaps that's what makes togetherness so special.",
+    "It's in the smallest things. Two little paws finding each other, a long journey that ends with a familiar embrace, a favourite song playing while someone rests beside you, or a family making a snowman on an ordinary afternoon.",
+    "None of these moments might seem extraordinary while they're happening. But maybe that's the lovely thing about them. We don't always realise we're making memories while we're living them.",
+    "So, before this year comes to an end, I hope you find a little time for your people. Reach out to someone you've been missing, make plans that don't need to be perfect, and tell the people you love that you're glad they're here.",
+    "Put away the rush for a little while. Stay a little longer. Take that silly picture. Have one more conversation. Because years from now, we might not remember every little thing we did, but I wonder if we'll remember exactly how it felt to be together.",
+    "A little something to think about: What if some of the moments you're living right now are already the good old days you'll wish you could return to someday? Would you slow down a little, hold someone a little longer, or simply pay more attention?",
+    "You don't have to write the answer down. Just let yourself wonder.",
+    "Until the next little letter,",
+    "P.S. I hope you find a reason to stay a little longer around the people you love this month. Put your phone away, share one more cup of tea, take that silly picture, or simply sit together. Someday, these ordinary moments might become the ones you miss the most. ♡",
+  ],
+  faq: [
+    ["Can I send it to my person?", "Yes — that's what this one is for. Enter their name and address at checkout and we'll post it straight to them."],
+    ["Are the art prints framed?", "No — they're small prints on art paper, ready to tuck into a frame, pin to a wall or keep in a journal."],
+  ],
+};
+
+const NOVEMBER_2026: MailClubEdition = {
+  id: "mc-2026-11",
   slug: "november-mail-club",
   edition: "mail-club-2026-11",
+  month: "November",
   editionLabel: "November edition",
+  price: 299,
+  createdAt: "2026-10-24",
   theme: "The Art of Doing Nothing",
   message: "A little reminder that you don't have to be productive every minute of the day.",
+  summary:
+    "A small parcel of handmade art and stationery — a postcard, a bookmark, a calendar, three art stamps and a letter — sent once, to remind you that quiet days count too.",
+  insideLine: "Postcard, bookmark, calendar, 3 art stamps, a letter",
   // Collage of the five pieces (made from the photos below). The inclusion photos live in public/assets/mc_*.webp.
   cover: "/assets/mail_club_cover.webp",
-  // Optional text shown under shipping, e.g. "Posted in the first week of November". Leave empty until decided.
+  coverAlt: "The November Mail Club: a sleepy cat postcard, an ivy bookmark, a November calendar, three art stamps and a letter",
   shipsNote: "",
+  letterTitle: "A note on doing nothing",
+  letterIntro:
+    "Every parcel carries a letter from us — about the guilt that creeps in on quiet days, about slowing down, and about the comfort hiding in ordinary moments.",
+  faq: [["Are the stamps real postage?", "No — they're small decorative artworks in the style of stamps, made for journals, letters and walls."]],
   includes: [
     { name: "Sleepy ginger cat postcard", line: "A ginger cat curled up asleep among fallen autumn leaves — for rest, comfort and slow days.", image: "/assets/mc_cat_postcard.webp" },
     { name: "Ivy-covered window bookmark", line: "A little window wrapped in red autumn ivy, to keep between the pages of whatever you're reading.", image: "/assets/mc_ivy_bookmark.webp" },
@@ -94,8 +187,6 @@ export const MAIL_CLUB = {
     { name: "Three art stamps", line: "Tiny stamp-style artworks — a cat in the leaves, an autumn bouquet and an ivy cottage. Decorative, not postage.", image: "/assets/mc_art_stamps.webp" },
     { name: "A personal letter", line: "A letter from us, about the guilt of doing nothing and the comfort of quiet days.", image: "/assets/mc_letter.webp" },
   ],
-  // The letter as printed (after "Dear you,"), one paragraph per entry. The page shows only the first
-  // `letterPreview` paragraphs and keeps the rest for the parcel.
   letterPreview: 4,
   letter: [
     "I wonder when we started feeling guilty about doing nothing.",
@@ -110,23 +201,30 @@ export const MAIL_CLUB = {
     "You don't have to write the answer down. Just let yourself wonder.",
     "Until the next little letter,",
     "P.S. I hope something small and ordinary makes you smile today. I think those are often the things worth keeping.",
-  ] as string[],
-} as const;
+  ],
+};
+
+export const MAIL_CLUB_EDITIONS: MailClubEdition[] = [DECEMBER_2026, NOVEMBER_2026];
+/** This month's edition — the default on /mail-club and the homepage. */
+export const MAIL_CLUB = MAIL_CLUB_EDITIONS[0]!;
+export const mailClubBySlug = (slug: string | undefined) => MAIL_CLUB_EDITIONS.find((ed) => ed.slug === slug);
+export const mailClubByEdition = (edition: string | undefined) => MAIL_CLUB_EDITIONS.find((ed) => ed.edition === edition);
 
 // To add a product, append an object here — everything else updates automatically.
 export const PRODUCTS: Product[] = [
-  {
-    id: "mc-2026-11", name: "November Mail Club", slug: MAIL_CLUB.slug, category: "mail-club", price: 299,
-    description: `${MAIL_CLUB.theme}. ${MAIL_CLUB.message} A one-time parcel of handmade art and stationery.`,
-    story: "A small parcel of handmade art and stationery, posted once, for the slow days of November.",
+  // One product per Mail Club edition (see MAIL_CLUB_EDITIONS above).
+  ...MAIL_CLUB_EDITIONS.map((ed): Product => ({
+    id: ed.id, name: `${ed.month} Mail Club`, slug: ed.slug, category: "mail-club", price: ed.price,
+    description: `${ed.theme}. ${ed.message} A one-time parcel of handmade art and stationery.`,
+    story: ed.summary,
     details: [
-      { label: "Edition", value: `${MAIL_CLUB.editionLabel} · one-time purchase` },
-      { label: "Inside", value: "Postcard, bookmark, calendar, 3 art stamps, a letter" },
+      { label: "Edition", value: `${ed.editionLabel} · one-time purchase` },
+      { label: "Inside", value: ed.insideLine },
       { label: "Medium", value: "Watercolour & ink, hand-painted originals, printed with care" },
     ],
-    images: [MAIL_CLUB.cover], available: false, stock: 0, status: "coming-soon",
-    edition: MAIL_CLUB.edition, collection: "Mail Club", createdAt: "2026-10-24",
-  },
+    images: [ed.cover], available: false, stock: 0, status: "coming-soon",
+    edition: ed.edition, collection: "Mail Club", createdAt: ed.createdAt,
+  })),
   {
     id: "b-red-house", name: "The Little Red House", slug: "red-house-bookmark", category: "bookmarks", price: 80,
     description: "A small red cottage on a green hill, a lone pine and a wide summer sky — tied with a cotton tassel.",
