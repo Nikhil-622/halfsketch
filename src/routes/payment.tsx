@@ -70,7 +70,8 @@ function readPlaced(): Order | null {
 function whatsappHref(order: Order) {
   const pieces = order.items.map((item) => `${item.name} ×${item.quantity} — ${formatPrice(item.price * item.quantity)}`).join(", ");
   const c = order.customer;
-  const text = `*New Halfस्केच order ${order.orderId}* • ${pieces} Shipping: ${formatPrice(order.shipping)} *Total: ${formatPrice(order.total)}* Name: ${c.customerName} Phone: ${c.phone} Email: ${c.email} Address: ${c.address}, ${c.city}, ${c.state} ${c.postalCode}`;
+  const offer = order.discount ? ` Offer${order.promo ? ` (${order.promo})` : ""}: −${formatPrice(order.discount)}` : "";
+  const text = `*New Halfस्केच order ${order.orderId}* • ${pieces}${offer} Shipping: ${formatPrice(order.shipping)} *Total: ${formatPrice(order.total)}* Name: ${c.customerName} Phone: ${c.phone} Email: ${c.email} Address: ${c.address}, ${c.city}, ${c.state} ${c.postalCode}`;
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
@@ -198,7 +199,15 @@ function PaymentPage() {
       <p className="type mt-5">
         Please complete the payment below. The studio will confirm your payment and ship your order once it is received.
       </p>
-      <p className="mt-6 font-mono text-2xl">Pay {formatPrice(order.total)}</p>
+      <dl className="mt-6 w-full max-w-[300px] space-y-1 text-sm">
+        <div className="flex justify-between"><dt>Pieces</dt><dd className="tabular-nums">{formatPrice(order.subtotal)}</dd></div>
+        {order.discount ? (
+          <div className="flex justify-between text-pink"><dt>Offer{order.promo ? ` (${order.promo})` : ""}</dt><dd className="tabular-nums">−{formatPrice(order.discount)}</dd></div>
+        ) : null}
+        <div className="flex justify-between"><dt>Shipping</dt><dd className="tabular-nums">{order.shipping ? formatPrice(order.shipping) : "Free"}</dd></div>
+      </dl>
+      <p className="mt-3 font-mono text-2xl">Pay {formatPrice(order.total)}</p>
+      {order.promoNote ? <p className="mt-2 text-sm text-muted-foreground">{order.promoNote}</p> : null}
       {/* QR first, then the UPI id, then the in-app button and WhatsApp */}
       <div className="mt-4 w-full max-w-[300px] border border-foreground/20 bg-paper px-6 pb-5 pt-6">
         {qr ? (

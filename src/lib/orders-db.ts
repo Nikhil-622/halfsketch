@@ -210,6 +210,10 @@ export function markShipped(orderId: string) {
   return patchOrder(orderId, { fulfillment: "shipped" });
 }
 
+export function markDelivered(orderId: string) {
+  return patchOrder(orderId, { fulfillment: "delivered" });
+}
+
 // Only unpaid, unconfirmed orders can be cancelled, so no stock has been taken and no refund is owed.
 export function cancelOrder(orderId: string) {
   return patchOrder(orderId, { status: "order_cancelled" });

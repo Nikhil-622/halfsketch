@@ -9,13 +9,37 @@ function when(iso: string) {
 }
 
 // Where an order is, in the order the studio moves it along.
-function steps(order: SavedOrder) {
+export function orderSteps(order: Pick<SavedOrder, "paymentStatus" | "status" | "fulfillment">) {
   return [
     { label: "Placed", done: true },
     { label: "Paid", done: order.paymentStatus === "paid" },
     { label: "Confirmed", done: order.status === "order_confirmed" },
-    { label: "Shipped", done: order.fulfillment === "shipped" },
+    { label: "Shipped", done: order.fulfillment === "shipped" || order.fulfillment === "delivered" },
+    { label: "Delivered", done: order.fulfillment === "delivered" },
   ];
+}
+
+/** Placed → Paid → Confirmed → Shipped → Delivered dots. `compact` is the smaller admin version. */
+export function OrderProgress({ order, compact = false }: { order: Pick<SavedOrder, "paymentStatus" | "status" | "fulfillment">; compact?: boolean }) {
+  const list = orderSteps(order);
+  const dot = compact ? "size-3" : "size-4";
+  const line = compact ? "top-[5px]" : "top-[7px]";
+  const label = compact
+    ? "mt-1.5 text-[0.5rem] tracking-[0.03em] sm:text-[0.55rem]"
+    : "mt-2 text-[0.55rem] tracking-[0.04em] sm:text-[0.6rem] sm:tracking-[0.1em]";
+  return (
+    <ol className="grid" style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))` }} aria-label="Order progress">
+      {list.map((s, n) => (
+        <li key={s.label} className="relative flex flex-col items-center text-center">
+          {n > 0 ? <span aria-hidden className={`absolute right-1/2 ${line} h-px w-full ${s.done ? "bg-pink" : "bg-foreground/20"}`} /> : null}
+          <span aria-hidden className={`relative z-10 ${dot} rounded-full border ${s.done ? "border-pink bg-pink" : "border-foreground/30 bg-background"}`} />
+          <span className={`${label} uppercase ${s.done ? "text-foreground" : "text-muted-foreground"}`}>
+            {s.label}<span className="sr-only">{s.done ? " — done" : " — not yet"}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 export function OrderList({ orders }: { orders: SavedOrder[] }) {
@@ -32,7 +56,7 @@ export function OrderList({ orders }: { orders: SavedOrder[] }) {
     <ul className="mt-6 space-y-4">
       {orders.map((order) => {
         const cancelled = order.status === "order_cancelled";
-        const list = steps(order);
+        const list = orderSteps(order);
         const current = list.filter((s) => s.done).at(-1)!.label;
         const c = order.customer;
         return (
@@ -54,17 +78,7 @@ export function OrderList({ orders }: { orders: SavedOrder[] }) {
               {cancelled ? (
                 <p className="type text-muted-foreground">This order was cancelled. If that's a surprise, drop us a note from the Contact page.</p>
               ) : (
-                <ol className="grid grid-cols-4" aria-label="Order progress">
-                  {list.map((s, n) => (
-                    <li key={s.label} className="relative flex flex-col items-center text-center">
-                      {n > 0 ? <span aria-hidden className={`absolute right-1/2 top-[7px] h-px w-full ${s.done ? "bg-pink" : "bg-foreground/20"}`} /> : null}
-                      <span aria-hidden className={`relative z-10 size-4 rounded-full border ${s.done ? "border-pink bg-pink" : "border-foreground/30 bg-background"}`} />
-                      <span className={`mt-2 text-[0.6rem] uppercase tracking-[0.1em] ${s.done ? "text-foreground" : "text-muted-foreground"}`}>
-                        {s.label}<span className="sr-only">{s.done ? " — done" : " — not yet"}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
+                <OrderProgress order={order} />
               )}
 
               <ul className="mt-5 space-y-2 text-sm">

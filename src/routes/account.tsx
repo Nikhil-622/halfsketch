@@ -85,7 +85,7 @@ function AccountPage() {
         <p className="type mt-2 break-all text-muted-foreground">{email}</p>
         <dl className="mx-auto mt-5 grid max-w-xs grid-cols-2 divide-x divide-foreground/15 border-y border-foreground/15 py-3">
           <div><dt className="eyebrow text-muted-foreground">Orders</dt><dd className="mt-1 text-xl tabular-nums">{orders ? active.length : "…"}</dd></div>
-          <div><dt className="eyebrow text-muted-foreground">On its way</dt><dd className="mt-1 text-xl tabular-nums">{orders ? active.filter((o) => o.fulfillment !== "shipped").length : "…"}</dd></div>
+          <div><dt className="eyebrow text-muted-foreground">On its way</dt><dd className="mt-1 text-xl tabular-nums">{orders ? active.filter((o) => o.fulfillment !== "shipped" && o.fulfillment !== "delivered").length : "…"}</dd></div>
         </dl>
       </section>
 

@@ -77,7 +77,7 @@ export const spec = (size?: string) => [
 // Mail Club editions, newest first. The first one is "this month": it's what /mail-club and the homepage show.
 // Older editions stay orderable from the switcher on /mail-club while they have copies.
 // Each bundle is ₹299 by default (a price saved in Admin → Products overrides it). Copies are set per edition in
-// Admin → Stock; until there is at least one copy the page shows "Pre-orders open soon".
+// Admin → Stock; until there is at least one copy the page shows "Opening soon".
 // New edition: add an object at the TOP of the list. Photos go in public/assets/ named mc_<month>_<piece>.png
 // (the mc_ prefix keeps them out of the shop), then run `npm run optimize:images` and use the .webp paths.
 // Never reuse an older filename — /assets/ files are cached for a year.

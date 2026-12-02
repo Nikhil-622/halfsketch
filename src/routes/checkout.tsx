@@ -59,11 +59,18 @@ function Checkout() {
   const [promo, setPromo] = useState("");
   const [rejected, setRejected] = useState(false);
   const [offers, setOffers] = useState<Offer[]>([]);
+  // Whether a customers-only code counts for this shopper — same check the server makes.
+  const [returning, setReturning] = useState(true);
 
   useEffect(() => {
     listOffers().then(setOffers).catch(() => setOffers([]));
+    // Keep an applied code through the sign-in detour.
+    try {
+      const saved = sessionStorage.getItem(PROMO_KEY) ?? "";
+      if (saved) { setDraft(saved); setPromo(saved); }
+    } catch { /* storage blocked */ }
   }, []);
-  const priced = quote(subtotal, promo, offers, true);
+  const priced = quote(subtotal, promo, offers, returning);
   // Hold a known code under the minimum so the shopper sees the unlock path; still charge full shipping until ok.
   const shipping = priced.ok ? priced.shipping : SHIPPING_RUPEES;
   const discount = priced.ok ? priced.discount : 0;
@@ -73,16 +80,22 @@ function Checkout() {
 
   async function applyPromo() {
     const code = draft.trim().toUpperCase();
-    const offer = offers.find((item) => item.code === code);
+    // Re-read offers now, so a code paused and reactivated in Admin works without reloading checkout.
+    const fresh = await listOffers().catch(() => offers);
+    setOffers(fresh);
+    const offer = fresh.find((item) => item.code === code);
     const active = offer?.customersOnly ? await hasOrdered(profile?.email || "") : true;
-    const next = quote(subtotal, draft, offers, active);
+    setReturning(active);
+    const next = quote(subtotal, draft, fresh, active);
     if (next.ok || next.reason === "min_order") {
-      setPromo(draft.trim());
+      setPromo(code);
       setRejected(false);
+      try { sessionStorage.setItem(PROMO_KEY, code); } catch { /* storage blocked */ }
       return;
     }
     setPromo("");
     setRejected(Boolean(code));
+    try { sessionStorage.removeItem(PROMO_KEY); } catch { /* storage blocked */ }
   }
 
   const [needSignIn, setNeedSignIn] = useState(false);

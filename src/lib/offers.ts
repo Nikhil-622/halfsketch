@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocs, setDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { firebaseDb, firebaseDbAnywhere } from "./firebase";
 
 export const SHIPPING_RUPEES = 90;
@@ -23,7 +23,7 @@ export interface QuoteResult {
   shipping: number;
   discount: number;
   reason: QuoteReason;
-  minOrder?: number;
+  minOrder?: number | undefined;
   label?: string;
   need?: number;
 }
@@ -62,6 +62,28 @@ export function listOffers() {
 
 export function listOffersServer() {
   return readOffers(true).catch(() => [] as Offer[]);
+}
+
+/** Server read that fails loudly (one retry), for orders that carry a promo code. */
+export async function listOffersServerStrict(): Promise<Offer[]> {
+  try {
+    return await readOffers(true);
+  } catch {
+    return readOffers(true);
+  }
+}
+
+/** Why a code didn't apply, in words a shopper can act on. Empty when it applied or none was given. */
+export function promoNote(code: string, priced: QuoteResult): string {
+  const c = code.trim().toUpperCase();
+  if (!c || priced.ok) return "";
+  switch (priced.reason) {
+    case "min_order": return `Code ${c} applies from orders of ₹${priced.minOrder ?? 0}, so it wasn't used on this order.`;
+    case "customers_only": return `Code ${c} is for returning customers, so it wasn't used on this order.`;
+    case "inactive": return `Code ${c} is paused right now, so it wasn't used on this order.`;
+    case "invalid": return `Code ${c} wasn't recognised, so it wasn't used on this order.`;
+    default: return "";
+  }
 }
 
 export function quote(subtotal: number, promo: string | undefined, offers: Offer[], activeCustomer = true): QuoteResult {
@@ -140,6 +162,13 @@ export async function saveOffer(offer: SaveOfferInput) {
     minOrder,
     customersOnly: offer.customersOnly === true,
   });
+}
+
+/** Pause or reactivate a code without rewriting (and re-validating) the rest of the offer. */
+export async function setOfferActive(code: string, active: boolean) {
+  const store = firebaseDb();
+  if (!store) throw new Error("Firebase is not configured.");
+  await updateDoc(doc(store, "offers", code.trim().toUpperCase()), { active });
 }
 
 export async function removeOffer(code: string) {

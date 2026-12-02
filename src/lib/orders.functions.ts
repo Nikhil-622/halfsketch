@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { listOffersServer, quote, SHIPPING_RUPEES } from "./offers";
+import { listOffersServer, listOffersServerStrict, promoNote, quote, SHIPPING_RUPEES } from "./offers";
 import { hasOrdered, serverProduct } from "./studio";
 
 export interface Customer {
@@ -27,6 +27,8 @@ export interface Order {
   orderId: string; customer: Customer; items: OrderItem[];
   subtotal: number; shipping: number; discount?: number; total: number; status: string; createdAt: string;
   paymentStatus?: string; fulfillment?: string;
+  /** The promo code the shopper entered (upper-cased), and why it didn't apply if it didn't. Not stored in Firestore. */
+  promo?: string; promoNote?: string;
 }
 export type SavedOrder = Order;
 export type PricedOrder = Omit<Order, "orderId" | "createdAt">;
@@ -62,7 +64,12 @@ export const createOrder = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<PricedOrder> => {
     const items: OrderItem[] = [];
     // Look up every piece and the offers at the same time instead of one after another.
-    const [products, offers] = await Promise.all([Promise.all(data.items.map((i) => serverProduct(i.slug))), listOffersServer()]);
+    const code = (data.promo ?? "").trim().toUpperCase();
+    // With a code, never fall back to "no offers" silently — that would charge full price without saying so.
+    const offersRead = code
+      ? listOffersServerStrict().catch(() => { throw new Error("We couldn't check your promo code just now. Please try again."); })
+      : listOffersServer();
+    const [products, offers] = await Promise.all([Promise.all(data.items.map((i) => serverProduct(i.slug))), offersRead]);
     for (const [n, i] of data.items.entries()) {
       const p = products[n];
       if (!p || p.status === "retired") throw new Error("One of the pieces in your cart is no longer available.");
@@ -74,7 +81,7 @@ export const createOrder = createServerFn({ method: "POST" })
     }
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
     const email = data.customer.email.toLowerCase();
-    const matched = offers.find((offer) => offer.active && offer.code === (data.promo ?? "").trim().toUpperCase());
+    const matched = offers.find((offer) => offer.active && offer.code === code);
     const active = matched?.customersOnly ? await hasOrdered(email) : true;
     const priced = quote(subtotal, data.promo, offers, active);
     const shipping = priced.ok ? priced.shipping : SHIPPING_RUPEES;
@@ -87,5 +94,7 @@ export const createOrder = createServerFn({ method: "POST" })
       discount,
       total: Math.max(0, subtotal - discount + shipping),
       status: "order_placed",
+      ...(code ? { promo: code } : {}),
+      ...(promoNote(code, priced) ? { promoNote: promoNote(code, priced) } : {}),
     };
   });

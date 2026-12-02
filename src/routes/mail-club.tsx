@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PriceLoader } from "@/components/site/BrushLoader";
 import { useCart } from "@/lib/cart";
 import { SHIPPING_RUPEES } from "@/lib/orders.functions";
@@ -34,7 +34,7 @@ const COUNT_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", 
 const wrap = "mx-auto max-w-[1400px] px-5 md:px-10";
 
 const STEPS = [
-  ["You pre-order once", "Pay for this one parcel. There's no subscription and nothing renews."],
+  ["You order once", "Pay for this one parcel. There's no subscription and nothing renews."],
   ["We make & pack it by hand", "Every piece is painted, printed and tucked into its envelope at our desk."],
   ["It arrives in your letterbox", "A small parcel with your name on it — a slow afternoon, posted."],
 ] as const;
@@ -42,7 +42,6 @@ const STEPS = [
 function MailClub() {
   const { ready } = useCatalog();
   const { items, add, setQty, openDrawer } = useCart();
-  const navigate = useNavigate();
   const { edition } = Route.useSearch();
   const ed = mailClubBySlug(edition) ?? MAIL_CLUB;
   const base = PRODUCTS.find((p) => p.slug === ed.slug)!;
@@ -53,13 +52,13 @@ function MailClub() {
   // Quantity is the cart line — same as shop cards — so +/− update the bag count immediately.
   const qty = items.find((i) => i.slug === p.slug)?.quantity ?? 0;
 
-  function preorder() {
+  function orderNow() {
     if (!open) return;
     if (qty < 1) add(p.slug, 1);
-    navigate({ to: "/checkout" });
+    openDrawer();
   }
 
-  const cta = !ready ? "Checking this edition…" : open ? "Pre-order now" : soldOut ? "This edition is sold out" : "Pre-orders open soon";
+  const cta = !ready ? "Checking this edition…" : open ? "Order now" : soldOut ? "This edition is sold out" : "Opening soon";
 
   return (
     <div className="pb-24 md:pb-0">
@@ -96,7 +95,7 @@ function MailClub() {
                 <p className="text-2xl tabular-nums">
                   {!ready ? <PriceLoader /> : p.price > 0 ? formatPrice(p.price) : <span className="text-muted-foreground">Price coming soon</span>}
                 </p>
-                <p className="eyebrow">{!ready ? "" : open ? "Limited edition · pre-order" : soldOut ? "Sold out" : "Coming soon"}</p>
+                <p className="eyebrow">{!ready ? "" : open ? "Limited edition" : soldOut ? "Sold out" : "Coming soon"}</p>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">One-time purchase for the {ed.month} edition — you'll never be charged again.</p>
               <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -107,7 +106,7 @@ function MailClub() {
                     <button type="button" className="size-11 disabled:opacity-30" aria-label="Add a parcel to cart" disabled={qty >= p.stock} onClick={() => { add(p.slug); openDrawer(); }}>+</button>
                   </div>
                 ) : null}
-                <button type="button" className="btn-ink flex-1 whitespace-nowrap !px-4 md:flex-none" disabled={!open} onClick={preorder}>{cta}</button>
+                <button type="button" className="btn-ink flex-1 whitespace-nowrap !px-4 md:flex-none" disabled={!open} onClick={orderNow}>{cta}</button>
               </div>
               {ready && !open && !soldOut ? (
                 <p className="mt-3 text-sm text-muted-foreground">
@@ -197,7 +196,7 @@ function MailClub() {
           {[
             ["Is this a subscription?", `No. You're buying the ${ed.month} edition only. Nothing renews and you'll never be charged automatically for a future parcel.`],
             ["Can I send it as a gift?", "Yes — just enter the address of the person you'd like it to reach at checkout. We'll pack it the same way."],
-            ["When is my order confirmed?", "Pre-ordering takes you to checkout and a UPI payment. Once the studio sees your payment arrive, your order moves to Order confirmed in My Orders."],
+            ["When is my order confirmed?", "Order now adds the parcel to your cart. From there you check out and pay by UPI. Once the studio sees your payment arrive, your order moves to Order confirmed in My Orders."],
             ...(ed.faq ?? []),
           ].map(([q, a]) => (
             <details key={q} className="group py-4">
@@ -219,7 +218,7 @@ function MailClub() {
             {!ready ? <PriceLoader /> : p.price > 0 ? `${formatPrice(p.price)} · one-time` : "Price coming soon"}
           </p>
         </div>
-        <button type="button" className="btn-ink ml-auto shrink-0 !px-4 !text-[0.62rem]" disabled={!open} onClick={preorder}>{!ready ? "Checking…" : open ? "Pre-order" : soldOut ? "Sold out" : "Opening soon"}</button>
+        <button type="button" className="btn-ink ml-auto shrink-0 !px-4 !text-[0.62rem]" disabled={!open} onClick={orderNow}>{!ready ? "Checking…" : open ? "Order" : soldOut ? "Sold out" : "Opening soon"}</button>
       </div>
     </div>
   );

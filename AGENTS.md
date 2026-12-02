@@ -9,6 +9,7 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
+- Read `docs/PROJECT_GUIDE.md` first: site overview, image storage/optimization rules, the monthly Mail Club checklist and prompt templates.
 - Product catalogue lives in `src/lib/products.ts`; add pieces there (single source of truth, no DB needed for a small catalogue).
 - Orders are priced only via the `createOrder` server function, then saved in Firestore (`orders`) from the browser. Profile and cart stay on `users/{uid}`. Publish `firestore.rules` so shoppers can read only their own orders and only the two studio emails can confirm one.
 - Order submission is separate from payment; a future gateway (e.g. Razorpay) should update `paymentStatus` rather than change order creation.

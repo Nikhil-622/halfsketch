@@ -2,10 +2,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { isAdminEmail } from "@/lib/admins";
 import { useAuth } from "@/lib/auth";
-import { listOffers, percentFromFlat, removeOffer, saveOffer, type Offer } from "@/lib/offers";
-import { cancelOrder, confirmOrder, listAllOrders, markPaid, markShipped, watchAllOrders } from "@/lib/orders-db";
-import { isMailClub, orderStatusLabel, type SavedOrder } from "@/lib/orders.functions";
+import { listOffers, percentFromFlat, removeOffer, saveOffer, setOfferActive, type Offer } from "@/lib/offers";
+import { cancelOrder, confirmOrder, listAllOrders, markDelivered, markPaid, markShipped, watchAllOrders } from "@/lib/orders-db";
+import { isMailClub, type SavedOrder } from "@/lib/orders.functions";
 import { CATEGORY_LABEL, HAMPER_TIERS, PRODUCTS, catalogState, formatPrice, liveProducts, type Category, type Listing } from "@/lib/products";
+import { OrderProgress } from "@/components/site/OrderList";
 import { COLLECTIONS, compressImage, listReviews, listTickets, removeReview, saveListing, setTicketStatus, suggestReply, useCatalog, type Review, type Ticket } from "@/lib/studio";
 
 const tabs = [
@@ -41,8 +42,22 @@ function when(iso: string) {
   return date.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
 }
 
+const STAGE_LABEL = {
+  pending: "Awaiting payment", paid: "Paid", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled",
+} as const;
+
+// The one thing the studio should do next, following the tracker left to right.
+function nextAction(order: SavedOrder): { id: "paid" | "confirm" | "ship" | "deliver"; label: string; hint: string } | null {
+  if (order.fulfillment === "delivered") return null;
+  if (order.paymentStatus !== "paid") return { id: "paid", label: "Mark paid", hint: "check the UPI payment arrived" };
+  if (order.status !== "order_confirmed") return { id: "confirm", label: "Confirm stock", hint: "take these pieces off stock" };
+  if (order.fulfillment !== "shipped") return { id: "ship", label: "Mark shipped", hint: "pack and post it" };
+  return { id: "deliver", label: "Mark delivered", hint: "once it has reached the customer" };
+}
+
 function stage(order: SavedOrder) {
   if (order.status === "order_cancelled") return "cancelled";
+  if (order.fulfillment === "delivered") return "delivered";
   if (order.fulfillment === "shipped") return "shipped";
   if (order.paymentStatus === "paid") return "paid";
   return "pending";
@@ -174,7 +189,7 @@ function StockTab({ setError }: { setError: (message: string | null) => void }) 
                 <p className="truncate font-medium leading-tight">{product.name}</p>
                 <p className={`text-xs ${paused || count === 0 ? "text-pink" : "text-muted-foreground"}`}>
                   {paused ? `Sold out (paused) · ${count} ${unit}` : count === 0 ? "Sold out · 0 left" : `${count} ${unit}`}
-                  {product.edition && product.price <= 0 ? " · set a price in Products to open pre-orders" : ""}
+                  {product.edition && product.price <= 0 ? " · set a price in Products to open orders" : ""}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -197,7 +212,7 @@ function StockTab({ setError }: { setError: (message: string | null) => void }) 
 }
 
 function OrdersTab({ orders, setOrders, setError }: { orders: SavedOrder[] | null; setOrders: Dispatch<SetStateAction<SavedOrder[] | null>>; setError: (message: string | null) => void }) {
-  const [filter, setFilter] = useState<"all" | "pending" | "paid" | "shipped" | "cancelled" | "mail club">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "paid" | "shipped" | "delivered" | "cancelled" | "mail club">("all");
   const [busy, setBusy] = useState("");
   const visible = (orders ?? []).filter((order) => filter === "all" || (filter === "mail club" ? isMailClub(order) : stage(order) === filter));
   async function run(id: string, work: () => Promise<void>, patch: Partial<SavedOrder>) {
@@ -219,7 +234,7 @@ function OrdersTab({ orders, setOrders, setError }: { orders: SavedOrder[] | nul
     <section className="mt-4">
       <h2 className={h2}>Orders</h2>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {(["all", "pending", "paid", "shipped", "cancelled", "mail club"] as const).map((id) => (
+        {(["all", "pending", "paid", "shipped", "delivered", "cancelled", "mail club"] as const).map((id) => (
           <button key={id} type="button" className={pill(filter === id)} onClick={() => setFilter(id)}>{id.toUpperCase()}</button>
         ))}
       </div>
@@ -229,11 +244,34 @@ function OrdersTab({ orders, setOrders, setError }: { orders: SavedOrder[] | nul
           <article key={order.orderId} className="rounded-xl border p-3">
             <div className="flex flex-wrap gap-1.5">
               <span className="rounded-full bg-pink/15 px-2 py-0.5 text-xs">{order.orderId}</span>
-              <span className="rounded-full border px-2 py-0.5 text-xs capitalize">{stage(order)}</span>
+              <span className={`rounded-full border px-2 py-0.5 text-xs ${stage(order) === "delivered" ? "border-pink bg-pink/15" : ""}`}>{STAGE_LABEL[stage(order)]}</span>
               {isMailClub(order) ? <span className="rounded-full bg-foreground px-2 py-0.5 text-xs text-background">Mail Club</span> : null}
-              {order.status === "order_confirmed" ? <span className="rounded-full border px-2 py-0.5 text-xs">{orderStatusLabel(order.status)}</span> : null}
             </div>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">{when(order.createdAt)}</p>
+            <div className="mt-3 rounded-lg border px-2 pb-2 pt-3">
+              {stage(order) === "cancelled"
+                ? <p className="px-1 text-xs text-muted-foreground">Cancelled — this unpaid order was closed. No stock was taken.</p>
+                : <OrderProgress order={order} compact />}
+              {(() => {
+                if (stage(order) === "cancelled") return null;
+                const next = nextAction(order);
+                const saving = busy === order.orderId;
+                return (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                    <p className="text-xs"><span className="text-muted-foreground">Next step: </span>{next ? next.hint : "All done ✓ — delivered"}</p>
+                    {next ? (
+                      <button type="button" className={pill(true)} disabled={saving}
+                        onClick={() => {
+                          if (next.id === "paid") void run(order.orderId, () => markPaid(order.orderId), { paymentStatus: "paid", status: "order_confirmed" });
+                          else if (next.id === "confirm") void run(order.orderId, () => confirmOrder(order.orderId).then(() => undefined), { status: "order_confirmed" });
+                          else if (next.id === "ship") void run(order.orderId, () => markShipped(order.orderId), { fulfillment: "shipped" });
+                          else void run(order.orderId, () => markDelivered(order.orderId), { fulfillment: "delivered" });
+                        }}>{saving ? "Saving…" : next.label}</button>
+                    ) : null}
+                  </div>
+                );
+              })()}
+            </div>
             <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs leading-snug">
               <p className="text-[0.65rem] uppercase tracking-[0.08em] text-muted-foreground">Customer</p>
               <p className="mt-1 font-medium">{order.customer.customerName}</p>
@@ -246,16 +284,17 @@ function OrdersTab({ orders, setOrders, setError }: { orders: SavedOrder[] | nul
               {order.items.map((item) => (
                 <p key={item.slug} className="mt-1 flex justify-between gap-2"><span className="min-w-0">{item.name} × {item.quantity}</span><span className="shrink-0 tabular-nums">{formatPrice(item.price * item.quantity)}</span></p>
               ))}
+              {order.discount ? <p className="mt-1 flex justify-between gap-2 text-muted-foreground"><span>Offer</span><span className="tabular-nums">−{formatPrice(order.discount)}</span></p> : null}
+              <p className="mt-1 flex justify-between gap-2 text-muted-foreground"><span>Shipping</span><span className="tabular-nums">{order.shipping ? formatPrice(order.shipping) : "Free"}</span></p>
               <p className="mt-1 flex justify-between border-t pt-1 font-medium"><span>Total</span><span className="tabular-nums">{formatPrice(order.total)}</span></p>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {stage(order) === "cancelled" ? null : <>
-              {stage(order) === "pending" ? <button type="button" className={pill(false)} disabled={busy === order.orderId} onClick={() => run(order.orderId, () => markPaid(order.orderId), { paymentStatus: "paid", status: "order_confirmed" })}>Mark paid</button> : null}
-              {order.fulfillment !== "shipped" ? <button type="button" className={pill(false)} disabled={busy === order.orderId} onClick={() => run(order.orderId, () => markShipped(order.orderId), { fulfillment: "shipped" })}>Mark shipped</button> : null}
-              {order.status !== "order_confirmed" ? <button type="button" className={pill(false)} disabled={busy === order.orderId} onClick={() => run(order.orderId, () => confirmOrder(order.orderId).then(() => undefined), { status: "order_confirmed" })}>Confirm stock</button> : null}
-              {stage(order) === "pending" && order.status === "order_placed" ? <button type="button" className={pill(false)} disabled={busy === order.orderId} onClick={() => run(order.orderId, () => cancelOrder(order.orderId), { status: "order_cancelled" })}>Cancel unpaid order</button> : null}
-              </>}
-            </div>
+            {/* Less common actions, kept small under the card. */}
+            {stage(order) === "pending" ? (
+              <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                {order.status !== "order_confirmed" ? <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={busy === order.orderId} onClick={() => run(order.orderId, () => confirmOrder(order.orderId).then(() => undefined), { status: "order_confirmed" })}>Hold stock before payment</button> : null}
+                {order.status === "order_placed" ? <button type="button" className="text-pink underline underline-offset-2 disabled:opacity-40" disabled={busy === order.orderId} onClick={() => run(order.orderId, () => cancelOrder(order.orderId), { status: "order_cancelled" })}>Cancel unpaid order</button> : null}
+              </div>
+            ) : null}
           </article>
         ))}
       </div>
@@ -296,7 +335,7 @@ function ProductsTab({ ready, setError }: { ready: boolean; setError: (message: 
           }
         }}>{busy ? "Saving…" : "Save prices"}</button>
       </div>
-      <p className={note}>Crossed price, selling price, and private cost. Leave crossed at 0 for no strikethrough. How many you have is set in the Stock tab. The Mail Club opens for pre-order once it has a price here and copies there.</p>
+      <p className={note}>Crossed price, selling price, and private cost. Leave crossed at 0 for no strikethrough. How many you have is set in the Stock tab. The Mail Club opens for orders once it has a price here and copies there.</p>
       <ul className="mt-2 divide-y rounded-xl border">
         {products.map((product) => {
           const row = drafts[product.slug] ?? { mrp: "0", price: String(product.price), cost: "0", stock: "0" };
@@ -652,11 +691,15 @@ function OffersTab({ setError }: { setError: (message: string | null) => void })
               <span className={pill(offer.active)}>{offer.active ? "Active" : "Paused"}</span>
               <button type="button" className={pill(false)} onClick={async () => {
                 setError(null);
+                const next = !offer.active;
+                // Flip the badge right away; only the active flag is written, so older codes can't fail validation.
+                setOffers((prev) => (prev ?? []).map((item) => item.code === offer.code ? { ...item, active: next } : item));
                 try {
-                  await saveOffer({ ...offer, active: !offer.active });
+                  await setOfferActive(offer.code, next);
                   await refresh();
                 } catch (err) {
                   setError(err instanceof Error ? err.message : "We couldn't update that offer.");
+                  await refresh().catch(() => undefined);
                 }
               }}>{offer.active ? "Pause" : "Activate"}</button>
               <button type="button" className={pill(false)} onClick={async () => {

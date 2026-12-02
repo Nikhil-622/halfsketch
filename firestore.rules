@@ -29,7 +29,7 @@ service cloud.firestore {
         && request.resource.data.paymentStatus in ["unpaid", "paid"]
         && (request.resource.data.status != "order_cancelled"
           || (resource.data.status == "order_placed" && resource.data.paymentStatus == "unpaid"))
-        && (!("fulfillment" in request.resource.data) || request.resource.data.fulfillment in ["pending", "shipped"]);
+        && (!("fulfillment" in request.resource.data) || request.resource.data.fulfillment in ["pending", "shipped", "delivered"]);
       allow delete: if false;
     }
 
@@ -40,6 +40,10 @@ service cloud.firestore {
 
     match /offers/{code} {
       allow read: if true;
+      // Pause / Activate writes only the flag.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active"])
+        && request.resource.data.active is bool;
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly(["code", "label", "description", "active", "percent", "flatOff", "minOrder", "customersOnly"])
         && request.resource.data.code == code
